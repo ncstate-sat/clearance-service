@@ -49,7 +49,7 @@ black==26.10.1
     # via clearance-service (pyproject.toml)
 bleach[css]==6.4.0
     # via nbconvert
-certifi==2026.10.23
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
@@ -109,7 +109,7 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpx==0.26.0
+httpx==0.28.1
     # via
     #   clearance-service (pyproject.toml)
     #   jupyterlab
@@ -414,8 +414,6 @@ six==1.17.0
     #   rfc3339-validator
 slack-sdk==3.47.0
     # via sat-utils
-sniffio==1.3.1
-    # via httpx
 soupsieve==4.1
     # via beautifulsoup4
 stack-data==0.6.3

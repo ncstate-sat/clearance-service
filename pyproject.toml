@@ -13,7 +13,7 @@ dependencies = [
     "uvicorn==0.25.0",
     "auth-checker>=3.1.0, <4.0.0",
     "sat-utils>=1.8.0, <2.0.0",
-    "httpx==0.26.0",
+    "httpx==0.28.1",
     "python-dateutil==2.9.0.post0",
     "python-multipart==0.0.6",
     "acslib==0.1.20",
