@@ -7,6 +7,7 @@ from clearance_service.models.personnel import Personnel
 from clearance_service.models.space import Space
 from clearance_service.util.authorization import get_authorization, user_is_admin
 from clearance_service.util.authorization_roles import PERMISSIONS
+from clearance_service.util.populate_cache_task import get_cached_door_names
 from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 
@@ -27,10 +28,11 @@ def create_space(
     data: SpaceCreateBody,
     response: Response,
     account: TokenPayload = Depends(get_authorization),
+    cached_door_names: dict = Depends(get_cached_door_names),
 ) -> dict[str, str]:
     """Post a new space document to the `space` mongo collection"""
     if data.door_ids:
-        available_doors = Personnel.get_doors_ungrouped(account.email)
+        available_doors = Personnel.get_doors_ungrouped(account.email, cached_door_names)
         if unauthorized_door_ids := set(data.door_ids) - {door.id for door in available_doors}:
             response.status_code = status.HTTP_401_UNAUTHORIZED
             return {
@@ -102,13 +104,14 @@ def update_space(
     data: SpaceUpdateBody,
     response: Response,
     account: TokenPayload = Depends(get_authorization),
+    cached_door_names: dict = Depends(get_cached_door_names),
 ) -> dict[str, str]:
     """Update an existing space document in mongo"""
     if data.new_name is None and data.new_door_ids is None:
         response.status_code = status.HTTP_400_BAD_REQUEST
         return {"detail": "Must include either a new name or new list of doors to update"}
     if data.new_door_ids:
-        available_doors = Personnel.get_doors_ungrouped(account.email)
+        available_doors = Personnel.get_doors_ungrouped(account.email, cached_door_names)
         if unauthorized_door_ids := set(data.new_door_ids) - {door.id for door in available_doors}:
             response.status_code = status.HTTP_401_UNAUTHORIZED
             return {

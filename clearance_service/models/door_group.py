@@ -1,5 +1,4 @@
-from acslib.base.search import BooleanOperators
-from acslib.ccure.types import ObjectType
+from typing import Optional
 
 from clearance_service.models import acs, filters
 from clearance_service.models.door import Door
@@ -11,21 +10,13 @@ class DoorGroup:
         self.name = name
         self.type = "door group"
 
-    def populate_doors(self):
+    def populate_doors(self, cached_door_names: dict[int, Optional[str]]):
+        """Set this group's member doors, taking door names from the cache where possible."""
         group_members = acs.group_member.search(
             [self.id],
             filters.GroupMemberFilter(lookups={"GroupID": filters.NFUZZ}),
             page_size=10000,
         )
-        door_ids = [item["TargetObjectID"] for item in group_members]
-        door_filter = filters.ClearanceItemFilter(
-            lookups={"ObjectID": filters.NFUZZ},
-            outer_bool=BooleanOperators.OR,
-            display_properties=["ObjectID", "Name"],
-        )
-        acs_doors = acs.ccure_object.search(
-            object_type=ObjectType.DOOR.complete,
-            terms=door_ids,
-            search_filter=door_filter,
-        )
-        self.doors = [Door(door["ObjectID"], door["Name"]) for door in acs_doors]
+        door_ids = {item["TargetObjectID"] for item in group_members}
+        door_names = Door.get_names_using_cache(door_ids, cached_door_names)
+        self.doors = [Door(door_id, door_names[door_id]) for door_id in sorted(door_names)]
