@@ -26,14 +26,14 @@ run-db:
 	docker compose up -d --remove-orphans
 
 update-requirements:
-	pip install -q "pip-tools<7.6.0"
+	pip install -q "pip-tools>=7.7.0,<8"
 	pip-compile --resolver=backtracking -o requirements/base/base.txt pyproject.toml
 	pip-compile --resolver=backtracking --extra dev -o requirements/dev/dev.txt pyproject.toml
 
 install-dev:
 	@echo 'Installing pip-tools...'
 	export PIP_REQUIRE_VIRTUALENV=true; \
-	pip install -q "pip-tools<7.6.0"
+	pip install -q "pip-tools>=7.7.0,<8"
 	@echo 'Installing requirements...'
 	pip-sync requirements/base/base.txt requirements/dev/dev.txt
 
