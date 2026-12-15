@@ -4,7 +4,7 @@
 #
 #    pip-compile --extra=dev --output-file=requirements/dev/dev.txt pyproject.toml
 #
-acslib==0.1.20
+acslib==0.1.21
     # via clearance-service (pyproject.toml)
 aiocache==0.12.3
     # via clearance-service (pyproject.toml)
