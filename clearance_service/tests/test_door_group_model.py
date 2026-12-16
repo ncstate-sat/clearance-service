@@ -49,5 +49,24 @@ def test_get_doors_attribute(monkeypatch):
     assert door_group1.type == "door group"
 
     door_group2 = DoorGroup(4002, "door_group2")
-    door_group2.populate_doors()
+    door_group2.populate_doors(cached_door_names={})
     assert door_group2.doors == [Door(3000, "testdoor3000"), Door(3001, "testdoor3001")]
+
+
+def test_populate_doors_uses_cached_names(monkeypatch):
+    """It should take member door names from the cache without searching CCure for doors"""
+    monkeypatch.setattr(
+        acs.group_member,
+        "search",
+        lambda *_, **__: [{"GroupID": 4000, "TargetObjectID": 3000}],
+    )
+
+    def fail_door_search(*_, **__):
+        raise AssertionError("Door names should come from the cache, not CCure.")
+
+    monkeypatch.setattr(acs.ccure_object, "search", fail_door_search)
+
+    door_group = DoorGroup(4000, "door_group")
+    door_group.populate_doors(cached_door_names={3000: "cacheddoor3000"})
+    assert door_group.doors == [Door(3000, "cacheddoor3000")]
+    assert door_group.doors[0].name == "cacheddoor3000"

@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 
 from acslib.ccure.base import CcureACS
+from acslib.ccure.types import ObjectType
 from fastapi.testclient import TestClient
 from main import app
 
@@ -10,6 +11,7 @@ from clearance_service.models import acs
 from clearance_service.models.clearance import Clearance
 from clearance_service.tests.override_get_authorization import override_get_authorization_admin
 from clearance_service.util.authorization import get_authorization
+from clearance_service.util.populate_cache_task import get_cached_door_names
 
 app.dependency_overrides[get_authorization] = override_get_authorization_admin
 test_client = TestClient(app)
@@ -122,7 +124,7 @@ def mock_get_people_by_object_id(*_, **kwargs):
             "ProperName": "Lisa Mena",
             "EmailAddress": "lmena@university.edu",
         },
-    ][: 1 if "mena" in ''.join(map(str, kwargs["where_arg_list"])).lower() else 2]
+    ][: 1 if "mena" in "".join(map(str, kwargs["where_arg_list"])).lower() else 2]
 
 
 def mock_search_clearance_items(doors_only: bool = True, *_, **__):
@@ -585,6 +587,39 @@ def test_door_report_specify_clearance(fake_auth, monkeypatch):
     assert len(clearances) == 1
     assert "Clearance1" in clearances
     assert len(clearances["Clearance1"]["doors"]) == 3
+
+
+def test_door_report_uses_cached_door_names(fake_auth, monkeypatch):
+    """It should take door names from the door cache without searching CCure for doors"""
+
+    def mock_ccure_object_search_without_doors(*_, **kwargs):
+        if kwargs.get("object_type") == ObjectType.DOOR.complete:
+            raise AssertionError("Door names should come from the cache, not CCure.")
+        return mock_get_schedules_by_object_id(**kwargs)
+
+    monkeypatch.setattr(acs.clearance_item, "search", mock_get_clearance_items)
+    monkeypatch.setattr(acs.ccure_object, "search", mock_ccure_object_search_without_doors)
+    monkeypatch.setattr(
+        Clearance,
+        "get_allowed",
+        lambda *_, **__: [Clearance(_id=10356, name="Clearance1")],
+    )
+    app.dependency_overrides[get_cached_door_names] = lambda: {
+        5000: "CachedDoorA",
+        5001: "CachedDoorB",
+    }
+    try:
+        response = test_client.get(
+            "/reports/clearances/doors?clearance_id=10356",
+            headers={"Authorization": "Bearer token"},
+        )
+    finally:
+        app.dependency_overrides.pop(get_cached_door_names, None)
+
+    assert response.status_code == 200
+    doors = response.json()["clearances"]["Clearance1"]["doors"]
+    door_names_by_id = {door["door_id"]: door["name"] for door in doors if door["door_id"]}
+    assert door_names_by_id == {5000: "CachedDoorA", 5001: "CachedDoorB"}
 
 
 def test_search_items(fake_auth, monkeypatch):

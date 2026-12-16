@@ -10,9 +10,11 @@ from auth_checker import AuthChecker, TokenPayload
 from clearance_service.models import acs, filters
 from clearance_service.models.audit import Audit
 from clearance_service.models.clearance import Clearance
+from clearance_service.models.door import Door
 from clearance_service.util.authorization import get_authorization
 from clearance_service.util.authorization_roles import PERMISSIONS
 from clearance_service.util.parse_list_param import parse_list_param
+from clearance_service.util.populate_cache_task import get_cached_door_names
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import StreamingResponse
 
@@ -226,9 +228,7 @@ def get_clearance_assignee_report(
     where_arg_list = list(all_assignee_emails)
     if assignee_name:
         assignee_names = assignee_name.split()
-        name_filter = " AND ".join(
-            f"(FirstName LIKE ? OR LastName LIKE ?)" for _ in assignee_names
-        )
+        name_filter = " AND ".join("(FirstName LIKE ? OR LastName LIKE ?)" for _ in assignee_names)
         where_clause = f"({where_clause}) AND {name_filter}"
         for name in assignee_names:
             where_arg_list.extend([f"%{name}%"] * 2)
@@ -237,7 +237,7 @@ def get_clearance_assignee_report(
         timeout=30,
         where_clause=where_clause,
         where_arg_list=where_arg_list,
-        page_size=99999
+        page_size=99999,
     )
     assignees_by_acs_id = {
         assignee.get("ObjectID"): {
@@ -287,6 +287,7 @@ def get_clearance_assignee_report(
 def get_clearance_door_report(
     response: Response,
     account: TokenPayload = Depends(get_authorization),
+    cached_door_names: dict = Depends(get_cached_door_names),
     clearances_skip: int = 0,
     clearances_limit: int = 10,
     clearance_id: int = 0,
@@ -472,21 +473,7 @@ def get_clearance_door_report(
     clearance_items += member_elevator_clearance_items
 
     # Get clearance-item mappings for all clearances
-    door_filter = filters.ClearanceItemFilter(
-        lookups={"ObjectID": filters.NFUZZ},
-        outer_bool=BooleanOperators.OR,
-        display_properties=["ObjectID", "Name"],
-    )
-    door_items = (
-        acs.ccure_object.search(
-            object_type=ObjectType.DOOR.complete,
-            terms=total_door_ids,
-            search_filter=door_filter,
-            page_size=99999,
-        )
-        if total_door_ids
-        else []
-    )
+    doors_by_id = Door.get_names_using_cache(set(total_door_ids), cached_door_names)
 
     elevator_filter = filters.ClearanceItemFilter(
         lookups={"ObjectID": filters.NFUZZ},
@@ -504,7 +491,6 @@ def get_clearance_door_report(
         else []
     )
 
-    doors_by_id = {item["ObjectID"]: item["Name"] for item in door_items}
     elevators_by_id = {item["ObjectID"]: item["Name"] for item in elevator_items}
 
     # Combine data into a response

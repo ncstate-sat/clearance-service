@@ -7,6 +7,7 @@ from clearance_service.models.personnel import Personnel
 from clearance_service.util.authorization import get_authorization
 from clearance_service.util.authorization_roles import PERMISSIONS
 from clearance_service.util.handle_requests import RequestException
+from clearance_service.util.populate_cache_task import get_cached_door_names
 from fastapi import APIRouter, Depends, Response, status
 
 router = APIRouter()
@@ -21,6 +22,7 @@ def lock_door(
     door_id: int,
     response: Response,
     account: TokenPayload = Depends(get_authorization),
+    cached_door_names: dict = Depends(get_cached_door_names),
 ) -> dict[str, str]:
     """
     Lock a door indefinitely. The user must have permission to assign the door.
@@ -30,7 +32,8 @@ def lock_door(
 
     Returns: dict with one key: "message" for success and "detail" for failure
     """
-    if door_id in {door.id for door in Personnel.get_doors_ungrouped(account.email)}:
+    assignable_doors = Personnel.get_doors_ungrouped(account.email, cached_door_names)
+    if door_id in {door.id for door in assignable_doors}:
         try:
             acs_response = acs.action.door.lock(door_id)
             return {"message": acs_response.json}
@@ -50,6 +53,7 @@ def unlock_door(
     door_id: int,
     response: Response,
     account: TokenPayload = Depends(get_authorization),
+    cached_door_names: dict = Depends(get_cached_door_names),
 ) -> dict[str, str]:
     """
     Unock a door indefinitely. The user must have permission to assign the door.
@@ -59,7 +63,8 @@ def unlock_door(
 
     Returns: dict with one key: "message" for success and "detail" for failure
     """
-    if door_id in {door.id for door in Personnel.get_doors_ungrouped(account.email)}:
+    assignable_doors = Personnel.get_doors_ungrouped(account.email, cached_door_names)
+    if door_id in {door.id for door in assignable_doors}:
         try:
             acs_response = acs.action.door.unlock(door_id)
             return {"message": acs_response.json}

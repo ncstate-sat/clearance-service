@@ -3,7 +3,6 @@
 from typing import Literal, Optional
 
 from acslib.base.search import BooleanOperators
-from acslib.ccure.types import ObjectType
 
 from clearance_service.models import acs, filters
 from clearance_service.models.clearance import Clearance
@@ -333,73 +332,25 @@ class Personnel:
         return deleted_count
 
     @staticmethod
-    def get_doors(liaison_email: str) -> list:
+    def get_doors(liaison_email: str, cached_door_names: dict[int, Optional[str]]) -> list:
         """Get all doors and door groups assignable by the given user"""
-        clearances = Clearance.get_allowed(liaison_email)
-        clearance_items = (
-            acs.clearance_item.search(
-                terms=[clearance.id for clearance in clearances],
-                search_filter=filters.ClearanceItemFilter(
-                    lookups={"ClearanceID": filters.NFUZZ},
-                    outer_bool=BooleanOperators.OR,
-                    display_properties=["DoorID", "DoorGroupID"],
-                ),
-                timeout=10,
-                page_size=10000,
-            )
-            if clearances
-            else []
-        )
+        clearance_items = Personnel._get_assignable_clearance_items(liaison_email)
         door_ids = {item["DoorID"] for item in clearance_items if item["DoorID"] is not None}
-        doors = (
-            [
-                Door(acs_door["ObjectID"], acs_door["Name"])
-                for acs_door in acs.ccure_object.search(
-                    object_type=ObjectType.DOOR.complete,
-                    terms=list(door_ids),
-                    search_filter=filters.CcureFilter(
-                        lookups={"ObjectID": filters.NFUZZ},
-                        outer_bool=BooleanOperators.OR,
-                        display_properties=["ObjectID", "Name"],
-                    ),
-                    timeout=10,
-                    page_size=10000,
-                )
-            ]
-            if door_ids
-            else []
-        )
-
         door_group_ids = {
             item["DoorGroupID"] for item in clearance_items if item["DoorGroupID"] is not None
         }
-        door_groups = (
-            [
-                DoorGroup(acs_door_group["ObjectID"], acs_door_group["Name"])
-                for acs_door_group in acs.group.search(
-                    list(door_group_ids),
-                    filters.GroupFilter(
-                        lookups={"ObjectID": filters.NFUZZ},
-                        outer_bool=BooleanOperators.OR,
-                        display_properties=["ObjectID", "Name"],
-                    ),
-                    timeout=10,
-                    page_size=10000,
-                )
-            ]
-            if door_group_ids
-            else []
-        )
-        for door_group in door_groups:
-            door_group.populate_doors()
+        doors = Personnel._get_doors_by_ids(door_ids, cached_door_names)
+        door_groups = Personnel._get_door_groups_by_ids(door_group_ids, cached_door_names)
         return doors + door_groups
 
     @classmethod
-    def get_doors_ungrouped(cls, liaison_email: str) -> set[Door]:
+    def get_doors_ungrouped(
+        cls, liaison_email: str, cached_door_names: dict[int, Optional[str]]
+    ) -> set[Door]:
         """
         Get all doors assignable by the given user as a flat set, without grouping by door group
         """
-        grouped_doors = cls.get_doors(liaison_email)
+        grouped_doors = cls.get_doors(liaison_email, cached_door_names)
         doors = set()
         for item in grouped_doors:
             if item.type == "door":
@@ -407,3 +358,50 @@ class Personnel:
             elif item.type == "door group":
                 doors |= set(item.doors)
         return doors
+
+    @staticmethod
+    def _get_assignable_clearance_items(liaison_email: str) -> list[dict]:
+        """Get the door and door group IDs of every clearance the given user may assign"""
+        clearances = Clearance.get_allowed(liaison_email)
+        if not clearances:
+            return []
+        return acs.clearance_item.search(
+            terms=[clearance.id for clearance in clearances],
+            search_filter=filters.ClearanceItemFilter(
+                lookups={"ClearanceID": filters.NFUZZ},
+                outer_bool=BooleanOperators.OR,
+                display_properties=["DoorID", "DoorGroupID"],
+            ),
+            timeout=10,
+            page_size=10000,
+        )
+
+    @staticmethod
+    def _get_doors_by_ids(
+        door_ids: set[int], cached_door_names: dict[int, Optional[str]]
+    ) -> list[Door]:
+        door_names = Door.get_names_using_cache(door_ids, cached_door_names)
+        return [Door(door_id, name) for door_id, name in door_names.items()]
+
+    @staticmethod
+    def _get_door_groups_by_ids(
+        door_group_ids: set[int], cached_door_names: dict[int, Optional[str]]
+    ) -> list[DoorGroup]:
+        if not door_group_ids:
+            return []
+        door_groups = [
+            DoorGroup(acs_door_group["ObjectID"], acs_door_group["Name"])
+            for acs_door_group in acs.group.search(
+                list(door_group_ids),
+                filters.GroupFilter(
+                    lookups={"ObjectID": filters.NFUZZ},
+                    outer_bool=BooleanOperators.OR,
+                    display_properties=["ObjectID", "Name"],
+                ),
+                timeout=10,
+                page_size=10000,
+            )
+        ]
+        for door_group in door_groups:
+            door_group.populate_doors(cached_door_names)
+        return door_groups

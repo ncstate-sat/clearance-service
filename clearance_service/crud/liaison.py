@@ -7,6 +7,7 @@ from clearance_service.models.personnel import Personnel
 from clearance_service.util.authorization import get_authorization
 from clearance_service.util.authorization_roles import PERMISSIONS
 from clearance_service.util.handle_requests import RequestException
+from clearance_service.util.populate_cache_task import get_cached_door_names
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
@@ -163,10 +164,13 @@ def remove_liaison(
 def get_doors(
     response: Response,
     account: TokenPayload = Depends(get_authorization),
+    cached_door_names: dict = Depends(get_cached_door_names),
 ):
     """Get all doors assignable by the current user"""
     try:
-        return sorted(Personnel.get_doors(account.email), key=lambda item: item.name)
+        return sorted(
+            Personnel.get_doors(account.email, cached_door_names), key=lambda item: item.name
+        )
     except RequestException as e:
         response.status_code = e.status_code
         return {"detail": f"Could not get doors for user {account.email}: {e}"}

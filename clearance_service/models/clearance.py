@@ -4,14 +4,11 @@ from math import ceil
 from typing import Optional
 
 from acslib.base.search import BooleanOperators
-from sat.logs import SATLogger
 
 from clearance_service.models import acs, filters
 from clearance_service.models.door import Door
 from clearance_service.util.db_connect import get_clearance_collection
 from clearance_service.util.sanitize_string import sanitize_string
-
-logger = SATLogger(__name__)
 
 
 class Clearance:
@@ -210,7 +207,7 @@ class Clearance:
             door_id for door_ids_ in door_ids_by_clearance_id.values() for door_id in door_ids_
         }
 
-        door_names = Clearance._get_door_names(all_door_ids, cached_door_names)
+        door_names = Door.get_names_using_cache(all_door_ids, cached_door_names)
 
         # Map door names to the clearance-to-door relationships.
         clearance_doors: dict[int, dict[int, Optional[str]]] = {}
@@ -229,22 +226,3 @@ class Clearance:
                     )
 
         return clearance_doors
-
-    @staticmethod
-    def _get_door_names(
-        door_ids: set[int], cached_door_names: dict[int, Optional[str]]
-    ) -> dict[int, Optional[str]]:
-        """Get door names from the cache, looking up any doors missing from it in CCure."""
-        door_names = {
-            door_id: cached_door_names[door_id]
-            for door_id in door_ids
-            if door_id in cached_door_names
-        }
-        uncached_door_ids = list(door_ids - door_names.keys())
-        if uncached_door_ids:
-            logger.info(
-                f"{len(uncached_door_ids)} door IDs not found in the door cache, "
-                "fetching their names from CCure."
-            )
-            door_names.update(Door.get_names_by_ids(uncached_door_ids))
-        return door_names
